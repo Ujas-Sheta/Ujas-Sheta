@@ -23,19 +23,40 @@ def similarity(left, right):
     return dot / size if size else 0.0
 
 
-def route(text):
+MIN_SCORE = 0.4
+
+
+def explain(text):
+    """Return the suggested queue, decision reason and per-queue similarities."""
     query = words(text)
     scores = {}
     for queue, samples in EXAMPLES.items():
         scores[queue] = max(similarity(query, words(s)) for s in samples)
     best = max(scores.values())
     winners = [q for q, score in scores.items() if isclose(score, best)]
-    if best < 0.4 or len(winners) != 1:
-        return REVIEW
-    return winners[0]
+    if best == 0:
+        return REVIEW, "no shared words", scores
+    if best < MIN_SCORE:
+        return REVIEW, "weak match", scores
+    if len(winners) != 1:
+        return REVIEW, "tie between " + " and ".join(sorted(winners)), scores
+    return winners[0], "unique match", scores
+
+
+def route(text):
+    return explain(text)[0]
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ticket")
-    print(route(parser.parse_args().ticket))
+    parser.add_argument("--explain", action="store_true",
+                        help="Show why a queue or manual review was selected")
+    args = parser.parse_args()
+    queue, reason, scores = explain(args.ticket)
+    print(queue)
+    if args.explain:
+        print(reason)
+        print(f"Minimum similarity = {MIN_SCORE:.2f}")
+        for label, score in sorted(scores.items()):
+            print(f"{label} = {score:.3f}")
