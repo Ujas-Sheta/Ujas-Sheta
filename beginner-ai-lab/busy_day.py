@@ -10,7 +10,9 @@ a prediction could change. Keep the smallest cutoff on a tie.
 
 Practice exercise
 Change the label for 4 cans to True. Predict the new cutoff before running
-the program again. Why must return come after the loop in count_correct?
+the program again. Then compare staffing_errors(CHECK, 5) with
+staffing_errors(CHECK, 7). Can two cutoffs get the same number right
+but make different kinds of mistakes?
 """
 
 import unittest
@@ -19,13 +21,21 @@ TRAIN = [(2, False), (3, False), (4, False), (5, True), (6, True), (8, True)]
 CHECK = [(4, False), (7, True), (3, False), (6, False), (5, True)]
 
 
-def count_correct(days, cutoff):
-    correct = 0
+def staffing_errors(days, cutoff):
+    """Count unnecessary requests and missed requests separately."""
+    false_alarms = 0
+    missed_shifts = 0
     for cans, needed_help in days:
-        prediction = cans >= cutoff
-        if prediction == needed_help:
-            correct += 1
-    return correct
+        if cans >= cutoff and not needed_help:
+            false_alarms += 1
+        elif cans < cutoff and needed_help:
+            missed_shifts += 1
+    return false_alarms, missed_shifts
+
+
+def count_correct(days, cutoff):
+    false_alarms, missed_shifts = staffing_errors(days, cutoff)
+    return len(days) - false_alarms - missed_shifts
 
 
 def learn_cutoff(days):
@@ -63,6 +73,18 @@ class BusyDayTests(unittest.TestCase):
     def test_no_busy_days(self):
         self.assertEqual(learn_cutoff([(3, False), (9, False)]), 10)
 
+    def test_same_accuracy_different_costs(self):
+        self.assertEqual(count_correct(CHECK, 5), count_correct(CHECK, 7))
+        self.assertEqual(staffing_errors(CHECK, 5), (1, 0))
+        self.assertEqual(staffing_errors(CHECK, 7), (0, 1))
+
+    def test_both_errors_and_boundary(self):
+        days = [(5, False), (4, True), (5, True), (3, False)]
+        self.assertEqual(staffing_errors(days, 5), (1, 1))
+
+    def test_no_errors(self):
+        self.assertEqual(staffing_errors([(3, False), (7, True)], 5), (0, 0))
+
     def test_invalid_examples(self):
         for data in [[], [(-1, True)], [(3, "no")], [(True, False)]]:
             with self.assertRaises(ValueError):
@@ -73,6 +95,9 @@ if __name__ == "__main__":
     cutoff = learn_cutoff(TRAIN)
     print(f"Predict extra help at {cutoff} or more cans by noon.")
     print(f"Correct on unseen days = {count_correct(CHECK, cutoff)}/{len(CHECK)}")
+    false_alarms, missed_shifts = staffing_errors(CHECK, cutoff)
+    print(f"Unnecessary requests = {false_alarms}, missed requests = {missed_shifts}")
     for cans, actual in CHECK:
         if (cans >= cutoff) != actual:
-            print(f"Missed day with {cans} cans. Needed help = {actual}")
+            reason = "Missed request" if actual else "Unnecessary request"
+            print(f"{reason} on the day with {cans} cans.")
