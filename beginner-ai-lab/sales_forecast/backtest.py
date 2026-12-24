@@ -8,6 +8,7 @@ Run from beginner-ai-lab/sales_forecast
 Practice
 Replace SALES with a steadily rising list from 1 to 14. Guess which
 method will have less error before running the comparison again.
+Reverse that list. Which metric changes sign and why?
 """
 from statistics import mean
 from forecast import SALES, predict
@@ -34,6 +35,13 @@ def errors(rows):
     return last, moving
 
 
+def bias(rows):
+    """Mean forecast minus actual. Positive means overestimating on average."""
+    last = mean(yesterday - actual for _, yesterday, _, actual in rows)
+    moving = mean(estimate - actual for _, _, estimate, actual in rows)
+    return last, moving
+
+
 if __name__ == "__main__":
     results = backtest(SALES)
     print("Day  Yesterday  Average  Actual")
@@ -41,3 +49,6 @@ if __name__ == "__main__":
         print(f"{day:3} {previous:10} {average:8.2f} {actual:7}")
     last, moving = errors(results)
     print(f"Mean absolute errors in cans | yesterday {last:.2f} | average {moving:.2f}")
+    last_bias, moving_bias = bias(results)
+    print("Bias in cans (+ high, - low) | "
+          f"yesterday {last_bias:+.2f} | average {moving_bias:+.2f}")
