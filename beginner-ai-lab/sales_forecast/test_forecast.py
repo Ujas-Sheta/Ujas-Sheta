@@ -1,6 +1,6 @@
 import unittest
 from forecast import predict
-from backtest import backtest, errors
+from backtest import backtest, bias, errors
 
 
 class ForecastTests(unittest.TestCase):
@@ -37,3 +37,16 @@ class ForecastTests(unittest.TestCase):
         for value in [-1, True, 2.4]:
             with self.assertRaises(ValueError):
                 backtest([1, 2, 3, value])
+
+
+class BiasTests(unittest.TestCase):
+    def test_rising_sales(self):
+        self.assertEqual(bias(backtest(list(range(1, 15)))), (-1, -2))
+
+    def test_falling_sales(self):
+        self.assertEqual(bias(backtest(list(range(14, 0, -1)))), (1, 2))
+
+    def test_opposite_errors_cancel_only_in_bias(self):
+        rows = backtest([2, 4, 2, 4], 2)
+        self.assertEqual(bias(rows), (0, 0))
+        self.assertEqual(errors(rows), (2, 1))
