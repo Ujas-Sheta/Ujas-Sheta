@@ -1,0 +1,85 @@
+"""Classify fictional stores by sales pattern with NumPy and nearest centroids.
+
+From beginner-ai-lab run
+    python3 -m pip install numpy
+    python3 store_patterns.py
+    python3 -m unittest -v store_patterns
+
+Each row is a store. Columns are Monday through Thursday in order.
+Practice: Change the first row's Monday sales to 400. Predict the peak
+days before running the script. Then multiply the row by 10. Does the
+predicted pattern change? Try np.argmax on the row to see which tie wins.
+"""
+import unittest
+import numpy as np
+
+DAYS = ("Mon", "Tue", "Wed", "Thu")
+SALES = np.array([[200, 350, 150, 400],
+                  [300, 100, 500, 250],
+                  [450, 200, 350, 600],
+                  [400, 350, 150, 400],
+                  [60, 200, 200, 40]])
+TRAIN = {
+    "early": [[50, 30, 10, 10], [80, 80, 20, 20]],
+    "middle": [[10, 40, 40, 10], [20, 60, 100, 20]],
+    "late": [[10, 10, 30, 50], [20, 20, 80, 80]],
+}
+
+
+def shares(rows):
+    """Convert each store's sales to proportions of its own total."""
+    data = np.asarray(rows, dtype=float)
+    if data.ndim != 2 or data.shape[1] != len(DAYS) or not len(data):
+        raise ValueError("Provide at least one row with four daily sales.")
+    if not np.isfinite(data).all() or (data < 0).any():
+        raise ValueError("Sales must be finite and nonnegative.")
+    totals = data.sum(axis=1, keepdims=True)
+    if (totals <= 0).any() or not np.isfinite(totals).all():
+        raise ValueError("Each store needs a positive finite total.")
+    return data / totals
+
+
+def analyse(rows):
+    profiles = shares(rows)
+    # Keep the column dimension so each row compares with its own maximum.
+    peaks = profiles == profiles.max(axis=1, keepdims=True)
+    centres = np.array([shares(group).mean(axis=0) for group in TRAIN.values()])
+    results = []
+    for profile, mask in zip(profiles, peaks):
+        peak_days = [DAYS[i] for i in np.where(mask)[0]]
+        distances = np.linalg.norm(centres - profile, axis=1)
+        closest = np.isclose(distances, distances.min())
+        labels = [name for name, match in zip(TRAIN, closest) if match]
+        results.append((peak_days, labels))
+    return results
+
+
+class PatternTests(unittest.TestCase):
+    def test_peak_days(self):
+        self.assertEqual([days for days, _ in analyse(SALES)],
+                         [["Thu"], ["Wed"], ["Thu"], ["Mon", "Thu"], ["Tue", "Wed"]])
+
+    def test_multiple_peaks(self):
+        self.assertEqual(analyse([[400, 350, 150, 400]])[0][0], ["Mon", "Thu"])
+
+    def test_centres(self):
+        self.assertEqual(analyse([[45, 35, 10, 10]])[0][1], ["early"])
+        self.assertEqual(analyse([[10, 35, 45, 10]])[0][1], ["middle"])
+        self.assertEqual(analyse([[10, 10, 35, 45]])[0][1], ["late"])
+
+    def test_scale_invariance(self):
+        self.assertEqual(analyse(SALES), analyse(SALES * [[2], [10], [3], [4], [5]]))
+
+    def test_each_row_sums_to_one(self):
+        np.testing.assert_allclose(shares(SALES).sum(axis=1), 1)
+
+    def test_bad_data(self):
+        for rows in ([], [1, 2, 3, 4], [[1, 2]], [[0]*4],
+                     [[-1, 2, 3, 4]], [[np.nan]*4], [[np.inf]*4]):
+            with self.assertRaises(ValueError):
+                analyse(rows)
+
+
+if __name__ == "__main__":
+    for store, (days, labels) in enumerate(analyse(SALES), start=1):
+        print(f"Store {store} | peak {', '.join(days)} | pattern {', '.join(labels)}")
