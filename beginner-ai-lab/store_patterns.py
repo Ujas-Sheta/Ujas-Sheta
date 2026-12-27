@@ -3,6 +3,7 @@
 From beginner-ai-lab run
     python3 -m pip install numpy
     python3 store_patterns.py
+    python3 store_patterns.py --explain
     python3 -m unittest -v store_patterns
 
 Each row is a store. Columns are Monday through Thursday in order.
@@ -10,6 +11,7 @@ Practice: Change the first row's Monday sales to 400. Predict the peak
 days before running the script. Then multiply the row by 10. Does the
 predicted pattern change? Try np.argmax on the row to see which tie wins.
 """
+import argparse
 import unittest
 import numpy as np
 
@@ -39,7 +41,8 @@ def shares(rows):
     return data / totals
 
 
-def analyse(rows):
+def details(rows):
+    """Return peaks, nearest patterns and distances. Smaller is closer."""
     profiles = shares(rows)
     # Keep the column dimension so each row compares with its own maximum.
     peaks = profiles == profiles.max(axis=1, keepdims=True)
@@ -50,11 +53,31 @@ def analyse(rows):
         distances = np.linalg.norm(centres - profile, axis=1)
         closest = np.isclose(distances, distances.min())
         labels = [name for name, match in zip(TRAIN, closest) if match]
-        results.append((peak_days, labels))
+        results.append((peak_days, labels, dict(zip(TRAIN, distances))))
     return results
 
 
+def analyse(rows):
+    return [(days, labels) for days, labels, _ in details(rows)]
+
+
 class PatternTests(unittest.TestCase):
+    def test_exact_centre_distance(self):
+        _, labels, distances = details([[45, 35, 10, 10]])[0]
+        self.assertEqual(labels, ["early"])
+        self.assertAlmostEqual(distances["early"], 0)
+
+    def test_tied_patterns(self):
+        _, labels, distances = details([[55, 70, 55, 20]])[0]
+        self.assertEqual(labels, ["early", "middle"])
+        self.assertAlmostEqual(distances["early"], distances["middle"])
+
+    def test_peak_can_differ_from_pattern(self):
+        days, labels, distances = details([[300, 100, 500, 250]])[0]
+        self.assertEqual(days, ["Wed"])
+        self.assertEqual(labels, ["late"])
+        self.assertLess(distances["late"], distances["middle"])
+
     def test_peak_days(self):
         self.assertEqual([days for days, _ in analyse(SALES)],
                          [["Thu"], ["Wed"], ["Thu"], ["Mon", "Thu"], ["Tue", "Wed"]])
@@ -81,5 +104,12 @@ class PatternTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    for store, (days, labels) in enumerate(analyse(SALES), start=1):
+    parser = argparse.ArgumentParser(description="Compare fictional store patterns")
+    parser.add_argument("--explain", action="store_true",
+                        help="Show distances to each pattern. Smaller is closer.")
+    args = parser.parse_args()
+    for store, (days, labels, distances) in enumerate(details(SALES), start=1):
         print(f"Store {store} | peak {', '.join(days)} | pattern {', '.join(labels)}")
+        if args.explain:
+            scores = [f"{name} {value:.4f}" for name, value in distances.items()]
+            print("  Distance (smaller is closer) | " + " | ".join(scores))
