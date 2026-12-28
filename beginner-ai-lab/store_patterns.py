@@ -6,6 +6,11 @@ From beginner-ai-lab run
     python3 store_patterns.py --explain
     python3 -m unittest -v store_patterns
 
+    python3 store_patterns.py --evaluate
+
+Practice: Move 25 sales from Tuesday to Thursday in the last check row.
+Predict which pattern wins, then rerun --evaluate. Keep TRAIN fixed.
+
 Each row is a store. Columns are Monday through Thursday in order.
 Practice: Change the first row's Monday sales to 400. Predict the peak
 days before running the script. Then multiply the row by 10. Does the
@@ -61,7 +66,41 @@ def analyse(rows):
     return [(days, labels) for days, labels, _ in details(rows)]
 
 
+# Fictional stores labelled separately, never used to calculate centres.
+CHECKS = [
+    ([42, 33, 15, 10], "early"),
+    ([12, 38, 38, 12], "middle"),
+    ([10, 15, 35, 40], "late"),
+    ([15, 40, 35, 10], "middle"),
+]
+
+
+def evaluate(checks):
+    """Count only unique correct predictions and show ties separately."""
+    rows, expected = zip(*checks)
+    correct = ties = 0
+    for (_, labels), target in zip(analyse(rows), expected):
+        if target not in TRAIN:
+            raise ValueError(f"Unknown pattern {target}")
+        if len(labels) > 1:
+            ties += 1
+        elif labels[0] == target:
+            correct += 1
+    return correct, ties
+
+
 class PatternTests(unittest.TestCase):
+    def test_held_out_examples(self):
+        self.assertEqual(evaluate(CHECKS), (4, 0))
+
+    def test_wrong_and_tied_predictions(self):
+        cases = [([45, 35, 10, 10], "late"), ([55, 70, 55, 20], "early")]
+        self.assertEqual(evaluate(cases), (0, 1))
+
+    def test_unknown_label(self):
+        with self.assertRaises(ValueError):
+            evaluate([([1, 2, 3, 4], "unknown")])
+
     def test_exact_centre_distance(self):
         _, labels, distances = details([[45, 35, 10, 10]])[0]
         self.assertEqual(labels, ["early"])
@@ -107,7 +146,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Compare fictional store patterns")
     parser.add_argument("--explain", action="store_true",
                         help="Show distances to each pattern. Smaller is closer.")
+    parser.add_argument("--evaluate", action="store_true",
+                        help="Check predictions against labelled synthetic stores.")
     args = parser.parse_args()
+    if args.evaluate:
+        correct, ties = evaluate(CHECKS)
+        print(f"Held-out stores | correct {correct}/{len(CHECKS)} | ties {ties}")
     for store, (days, labels, distances) in enumerate(details(SALES), start=1):
         print(f"Store {store} | peak {', '.join(days)} | pattern {', '.join(labels)}")
         if args.explain:
