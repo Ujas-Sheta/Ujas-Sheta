@@ -28,6 +28,8 @@ def audit(cases):
     data = pd.DataFrame(cases, columns=["actual", "prediction"])
     if data.isna().any().any():
         raise ValueError("Missing labels would be dropped by crosstab")
+    # The ticket router spells this outcome "manual review".
+    data = data.replace("manual review", "review")
     table = pd.crosstab(data.actual, data.prediction)
     routed = data[data.prediction != "review"]
     coverage = len(routed) / len(data)
@@ -44,6 +46,15 @@ class AuditTests(unittest.TestCase):
 
     def test_all_reviewed(self):
         self.assertEqual(audit([("access", "review")])[1:], (0, None))
+
+    def test_router_labels(self):
+        cases = [("manual review", "review"), ("billing", "manual review"),
+                 ("access", "access")]
+        table, coverage, accuracy = audit(cases)
+        self.assertEqual(table.loc["review", "review"], 1)
+        self.assertEqual(table["review"].sum(), 2)
+        self.assertAlmostEqual(coverage, 1/3)
+        self.assertEqual(accuracy, 1)
 
     def test_incomplete_data(self):
         for cases in ([], [("billing", None)]):
